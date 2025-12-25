@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Aplikasi Gudang Bahan Makanan</title>
+
+<style>
+body { font-family: Arial; background:#f5f5f5; padding:20px }
+h2,h3 { color:#333 }
+input,select,button { padding:6px; margin:4px }
+table { border-collapse: collapse; width:100%; background:#fff }
+th,td { border:1px solid #ccc; padding:8px; text-align:center }
+th { background:#eee }
+.expired { background:#ffb3b3 }
+.warning { background:#fff3b3 }
+.ok { background:#c6f7c6 }
+</style>
+
+</head>
+<body>
+
+<h2>📦 APLIKASI GUDANG BAHAN MAKANAN</h2>
+
+<h3>➕ Input Barang Masuk / Keluar</h3>
+<form id="form">
+  Nama Bahan <br>
+  <input id="nama" required><br>
+
+  Jenis <br>
+  <select id="jenis">
+    <option value="MASUK">MASUK</option>
+    <option value="KELUAR">KELUAR</option>
+  </select><br>
+
+  Jumlah <br>
+  <input type="number" id="jumlah" required><br>
+
+  Satuan <br>
+  <input id="satuan" placeholder="kg / pcs / liter"><br>
+
+  Expired <br>
+  <input type="date" id="expired"><br><br>
+
+  <button type="submit">💾 SIMPAN</button>
+</form>
+
+<hr>
+
+<h3>📊 STOK AKHIR (FEFO)</h3>
+<table>
+<thead>
+<tr>
+  <th>Nama Bahan</th>
+  <th>Stok</th>
+  <th>Expired</th>
+</tr>
+</thead>
+<tbody id="stok"></tbody>
+</table>
+
+<hr>
+
+<h3>📈 PEMAKAIAN MINGGU TERAKHIR</h3>
+<table>
+<thead>
+<tr>
+  <th>Nama Bahan</th>
+  <th>Total Keluar / Minggu</th>
+</tr>
+</thead>
+<tbody id="rata"></tbody>
+</table>
+
+<script>
+const API = "https://script.google.com/macros/s/AKfycby6db39ADwnpE96embi409SODmK8cjmZ0INjTHQhHn4Kjx-hb0hW-wO8jW10JyzBhOIaQ/exec";
+
+// SIMPAN DATA
+document.getElementById("form").onsubmit = e => {
+  e.preventDefault();
+
+  fetch(API,{
+    method:"POST",
+    body:JSON.stringify({
+      nama: nama.value,
+      jenis: jenis.value,
+      jumlah: Number(jumlah.value),
+      satuan: satuan.value,
+      expired: expired.value
+    })
+  })
+  .then(()=> {
+    form.reset();
+    loadData();
+  });
+};
+
+// LOAD DATA
+function loadData(){
+  fetch(API)
+  .then(res=>res.json())
+  .then(data=>{
+    hitungStok(data);
+    hitungMingguan(data);
+  });
+}
+
+// HITUNG STOK & EXPIRED
+function hitungStok(data){
+  const stok = {};
+  data.forEach(d=>{
+    if(!stok[d.nama]){
+      stok[d.nama]={qty:0,expired:d.expired};
+    }
+    stok[d.nama].qty += d.jenis==="MASUK"?d.jumlah:-d.jumlah;
+    stok[d.nama].expired = d.expired;
+  });
+
+  const tb = document.getElementById("stok");
+  tb.innerHTML="";
+
+  Object.keys(stok).forEach(n=>{
+    const exp = new Date(stok[n].expired);
+    const sisa = (exp - new Date())/86400000;
+
+    let cls="ok";
+    if(sisa<0) cls="expired";
+    else if(sisa<7) cls="warning";
+
+    tb.innerHTML+=`
+      <tr class="${cls}">
+        <td>${n}</td>
+        <td>${stok[n].qty}</td>
+        <td>${stok[n].expired||"-"}</td>
+      </tr>
+    `;
+  });
+}
+
+// HITUNG PEMAKAIAN MINGGUAN
+function hitungMingguan(data){
+  const minggu = {};
+  const batas = new Date(Date.now()-7*86400000);
+
+  data.forEach(d=>{
+    if(d.jenis==="KELUAR" && new Date(d.tanggal)>=batas){
+      minggu[d.nama]=(minggu[d.nama]||0)+d.jumlah;
+    }
+  });
+
+  const tb = document.getElementById("rata");
+  tb.innerHTML="";
+  Object.keys(minggu).forEach(n=>{
+    tb.innerHTML+=`
+      <tr>
+        <td>${n}</td>
+        <td>${minggu[n]}</td>
+      </tr>
+    `;
+  });
+}
+
+loadData();
+</script>
+
+</body>
+</html>
